@@ -28,12 +28,12 @@ impl PackageManager for Cargo {
     }
 
     fn list(&self) -> io::Result<Vec<Package>> {
-        let stdout = self.exe.output(["install", "--list"])?;
+        let stdout = self.exe.output(["install", "--list", "--color", "never"])?;
         Ok(parse_list(&stdout))
     }
 
     fn search(&self, query: &str) -> io::Result<Vec<Package>> {
-        let stdout = self.exe.output(["search", query])?;
+        let stdout = self.exe.output(["search", "--color", "never", query])?;
         Ok(parse_search(&stdout))
     }
 }
