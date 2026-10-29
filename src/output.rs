@@ -15,6 +15,10 @@ pub enum Format {
     Table,
     /// A [manager] table per package manager with name = "version" entries
     Toml,
+    /// An object per package manager mapping names to version(s), like toml
+    Json,
+    /// <manager> elements with a <package name version> element per package
+    Xml,
 }
 
 /// Separator between table columns.
@@ -25,6 +29,8 @@ pub fn packages(results: &[(&str, Vec<Package>)], format: Format) -> io::Result<
     match format {
         Format::Table => packages_table(results),
         Format::Toml => packages_toml(results),
+        Format::Json => packages_json(results),
+        Format::Xml => packages_xml(results),
     }
 }
 
@@ -51,8 +57,32 @@ fn packages_table(results: &[(&str, Vec<Package>)]) -> io::Result<()> {
 /// Prints packages as TOML, with a table per package manager.
 fn packages_toml(results: &[(&str, Vec<Package>)]) -> io::Result<()> {
     let toml = toml::to_string(&document(results)).map_err(io::Error::other)?;
+    print(&toml)
+}
+
+/// Prints packages as JSON, with the same structure as the TOML output.
+fn packages_json(results: &[(&str, Vec<Package>)]) -> io::Result<()> {
+    let json = serde_json::to_string_pretty(&document(results))?;
+    print(&format!("{json}\n"))
+}
+
+/// Prints packages as XML: a `<manager name>` element per package manager, each with a
+/// `<package name version>` element per package.
+fn packages_xml(results: &[(&str, Vec<Package>)]) -> io::Result<()> {
+    let mut xml = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
+    let mut serializer = quick_xml::se::Serializer::new(&mut xml);
+    serializer.indent(' ', 2);
+    XmlPackages::from(results)
+        .serialize(serializer)
+        .map_err(io::Error::other)?;
+    xml.push('\n');
+    print(&xml)
+}
+
+/// Writes `text` to stdout.
+fn print(text: &str) -> io::Result<()> {
     let mut out = io::stdout().lock();
-    out.write_all(toml.as_bytes())?;
+    out.write_all(text.as_bytes())?;
     out.flush()
 }
 
@@ -91,6 +121,50 @@ fn document<'a>(results: &'a [(&'a str, Vec<Package>)]) -> Document<'a> {
         }
     }
     document
+}
+
+/// Root of the XML output. Package names are attributes rather than element names, as they
+/// are often not valid XML names (e.g. `7zip` or `@vue/cli-service`).
+#[derive(Serialize)]
+#[serde(rename = "packages")]
+struct XmlPackages<'a> {
+    #[serde(rename = "manager")]
+    managers: Vec<XmlManager<'a>>,
+}
+
+#[derive(Serialize)]
+struct XmlManager<'a> {
+    #[serde(rename = "@name")]
+    name: &'a str,
+    #[serde(rename = "package")]
+    packages: Vec<XmlPackage<'a>>,
+}
+
+#[derive(Serialize)]
+struct XmlPackage<'a> {
+    #[serde(rename = "@name")]
+    name: &'a str,
+    #[serde(rename = "@version", skip_serializing_if = "Option::is_none")]
+    version: Option<&'a str>,
+}
+
+impl<'a> From<&'a [(&'a str, Vec<Package>)]> for XmlPackages<'a> {
+    fn from(results: &'a [(&'a str, Vec<Package>)]) -> Self {
+        let managers = results
+            .iter()
+            .map(|(manager, packages)| XmlManager {
+                name: manager,
+                packages: packages
+                    .iter()
+                    .map(|pkg| XmlPackage {
+                        name: &pkg.name,
+                        version: pkg.version.as_deref(),
+                    })
+                    .collect(),
+            })
+            .collect();
+        Self { managers }
+    }
 }
 
 /// Prints supported package managers, marking available ones with `●` and their path.
@@ -171,5 +245,34 @@ mod tests {
         let parsed: toml::Table = toml.parse().unwrap();
         assert_eq!(parsed["flatpak"]["com.slack.Slack"].as_str(), Some("4.52"));
         assert!(parsed["pipx"].as_table().unwrap().is_empty());
+    }
+
+    #[test]
+    fn serializes_to_json() {
+        let results = vec![(
+            "dnf",
+            vec![package("kernel", Some("1")), package("kernel", Some("2"))],
+        )];
+        let json = serde_json::to_string(&document(&results)).unwrap();
+        assert_eq!(json, r#"{"dnf":{"kernel":["1","2"]}}"#);
+    }
+
+    #[test]
+    fn serializes_to_xml() {
+        let results = vec![
+            (
+                "npm",
+                vec![
+                    package("@vue/cli-service", Some("5.0.9")),
+                    package("a&b", None),
+                ],
+            ),
+            ("pipx", vec![]),
+        ];
+        let xml = quick_xml::se::to_string(&XmlPackages::from(results.as_slice())).unwrap();
+        assert_eq!(
+            xml,
+            r#"<packages><manager name="npm"><package name="@vue/cli-service" version="5.0.9"/><package name="a&amp;b"/></manager><manager name="pipx"/></packages>"#
+        );
     }
 }
