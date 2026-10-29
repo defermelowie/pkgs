@@ -1,9 +1,10 @@
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::io::{self, BufWriter, Write};
 use std::iter;
 use std::path::PathBuf;
 
 use clap::ValueEnum;
+use serde::Serialize;
 
 use crate::manager::Package;
 
@@ -48,66 +49,45 @@ fn packages_table(results: &[(&str, Vec<Package>)]) -> io::Result<()> {
 }
 
 /// Prints packages as TOML, with a table per package manager.
-///
-/// A missing version is written as `""`. Names that occur more than once (e.g. multiple
-/// installed kernel versions) get an array of versions, as TOML forbids duplicate keys.
 fn packages_toml(results: &[(&str, Vec<Package>)]) -> io::Result<()> {
-    let mut out = BufWriter::new(io::stdout().lock());
-    for (i, (manager, packages)) in results.iter().enumerate() {
-        if i > 0 {
-            writeln!(out)?;
-        }
-        writeln!(out, "[{}]", toml_key(manager))?;
-
-        // Versions grouped by name, in order of first occurrence.
-        let mut entries: Vec<(&str, Vec<&str>)> = Vec::new();
-        let mut index = HashMap::new();
-        for pkg in packages {
-            let version = pkg.version.as_deref().unwrap_or("");
-            let i = *index.entry(pkg.name.as_str()).or_insert_with(|| {
-                entries.push((pkg.name.as_str(), Vec::new()));
-                entries.len() - 1
-            });
-            entries[i].1.push(version);
-        }
-
-        for (name, versions) in entries {
-            let value = match versions.as_slice() {
-                [version] => toml_string(version),
-                _ => {
-                    let items: Vec<String> = versions.iter().map(|v| toml_string(v)).collect();
-                    format!("[{}]", items.join(", "))
-                }
-            };
-            writeln!(out, "{} = {value}", toml_key(name))?;
-        }
-    }
+    let toml = toml::to_string(&document(results)).map_err(io::Error::other)?;
+    let mut out = io::stdout().lock();
+    out.write_all(toml.as_bytes())?;
     out.flush()
 }
 
-/// Formats `key` as a bare TOML key if possible, otherwise as a quoted one.
-fn toml_key(key: &str) -> String {
-    let bare = !key.is_empty()
-        && key
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
-    if bare { key.to_owned() } else { toml_string(key) }
+/// Package names and their version(s) per package manager, sorted by name.
+type Document<'a> = BTreeMap<&'a str, BTreeMap<&'a str, Versions<'a>>>;
+
+/// The version of a package, or all versions if it is installed more than once
+/// (e.g. multiple kernels), as TOML forbids duplicate keys.
+#[derive(Debug, PartialEq, Serialize)]
+#[serde(untagged)]
+enum Versions<'a> {
+    One(&'a str),
+    Many(Vec<&'a str>),
 }
 
-/// Formats `value` as a TOML basic string.
-fn toml_string(value: &str) -> String {
-    let mut quoted = String::with_capacity(value.len() + 2);
-    quoted.push('"');
-    for c in value.chars() {
-        match c {
-            '"' => quoted.push_str("\\\""),
-            '\\' => quoted.push_str("\\\\"),
-            c if c.is_control() => quoted.push_str(&format!("\\u{:04X}", c as u32)),
-            c => quoted.push(c),
+/// Groups `results` into a [`Document`]. A missing version becomes `""`.
+fn document<'a>(results: &'a [(&'a str, Vec<Package>)]) -> Document<'a> {
+    let mut document = Document::new();
+    for (manager, packages) in results {
+        let table = document.entry(*manager).or_default();
+        for pkg in packages {
+            let version = pkg.version.as_deref().unwrap_or("");
+            match table.get_mut(pkg.name.as_str()) {
+                None => {
+                    table.insert(&pkg.name, Versions::One(version));
+                }
+                Some(Versions::One(first)) => {
+                    let first = *first;
+                    table.insert(&pkg.name, Versions::Many(vec![first, version]));
+                }
+                Some(Versions::Many(versions)) => versions.push(version),
+            }
         }
     }
-    quoted.push('"');
-    quoted
+    document
 }
 
 /// Prints supported package managers, marking available ones with `●` and their path.
@@ -153,17 +133,40 @@ fn table<const N: usize>(header: [&str; N], rows: &[[&str; N]]) -> io::Result<()
 mod tests {
     use super::*;
 
-    #[test]
-    fn bare_and_quoted_keys() {
-        assert_eq!(toml_key("ripgrep"), "ripgrep");
-        assert_eq!(toml_key("kernel-core_x"), "kernel-core_x");
-        assert_eq!(toml_key("com.slack.Slack"), "\"com.slack.Slack\"");
-        assert_eq!(toml_key("GraphicsMagick-c++"), "\"GraphicsMagick-c++\"");
+    fn package(name: &str, version: Option<&str>) -> Package {
+        Package {
+            name: name.to_owned(),
+            version: version.map(str::to_owned),
+        }
     }
 
     #[test]
-    fn escapes_strings() {
-        assert_eq!(toml_string(r#"a"b\c"#), r#""a\"b\\c""#);
-        assert_eq!(toml_string("tab\there"), r#""tab\u0009here""#);
+    fn groups_repeated_names() {
+        let results = vec![(
+            "dnf",
+            vec![
+                package("kernel", Some("1")),
+                package("bat", None),
+                package("kernel", Some("2")),
+                package("kernel", Some("3")),
+            ],
+        )];
+        let document = document(&results);
+        let dnf = &document["dnf"];
+        assert_eq!(dnf.keys().copied().collect::<Vec<_>>(), ["bat", "kernel"]);
+        assert_eq!(dnf["kernel"], Versions::Many(vec!["1", "2", "3"]));
+        assert_eq!(dnf["bat"], Versions::One(""));
+    }
+
+    #[test]
+    fn serializes_to_toml() {
+        let results = vec![
+            ("flatpak", vec![package("com.slack.Slack", Some("4.52"))]),
+            ("pipx", vec![]),
+        ];
+        let toml = toml::to_string(&document(&results)).unwrap();
+        let parsed: toml::Table = toml.parse().unwrap();
+        assert_eq!(parsed["flatpak"]["com.slack.Slack"].as_str(), Some("4.52"));
+        assert!(parsed["pipx"].as_table().unwrap().is_empty());
     }
 }
