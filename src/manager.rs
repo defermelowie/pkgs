@@ -83,11 +83,12 @@ pub fn detect(names: &[&str]) -> Vec<Box<dyn PackageManager>> {
         .collect()
 }
 
-/// Returns every supported package manager's name and, if it is available on this system,
-/// the path of its executable.
-pub fn availability() -> Vec<(&'static str, Option<PathBuf>)> {
+/// Returns the name of each package manager in `names` and, if it is available on this
+/// system, the path of its executable.
+pub fn availability(names: &[&str]) -> Vec<(&'static str, Option<PathBuf>)> {
     MANAGERS
         .iter()
+        .filter(|m| names.contains(&m.name))
         .map(|m| (m.name, (m.detect)().map(|pm| pm.path().to_path_buf())))
         .collect()
 }

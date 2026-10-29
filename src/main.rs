@@ -9,18 +9,28 @@ use std::io;
 use std::process::ExitCode;
 
 use clap::builder::PossibleValuesParser;
-use clap::{Args, Parser};
+use clap::{Args, Parser, Subcommand};
 
 use manager::{Package, PackageManager};
+use output::Format;
 
 #[derive(Parser)]
 #[command(version, about = "Package info in one place")]
-enum Cli {
+struct Cli {
+    #[command(flatten)]
+    selection: Selection,
+
+    #[command(subcommand)]
+    action: Action,
+}
+
+#[derive(Subcommand)]
+enum Action {
     /// List installed packages
     #[command(visible_alias = "li")]
     List {
         #[command(flatten)]
-        selection: Selection,
+        options: Options,
     },
     /// Search for packages
     #[command(visible_alias = "se")]
@@ -28,7 +38,7 @@ enum Cli {
         /// Search query
         query: String,
         #[command(flatten)]
-        selection: Selection,
+        options: Options,
     },
     /// Show which package managers are available
     #[command(visible_alias = "ma")]
@@ -41,6 +51,7 @@ struct Selection {
     #[arg(
         short,
         long = "manager",
+        global = true,
         value_name = "NAME",
         value_delimiter = ',',
         value_parser = PossibleValuesParser::new(manager::names()),
@@ -48,25 +59,41 @@ struct Selection {
     managers: Vec<String>,
 }
 
+impl Selection {
+    /// The selected manager names, or all supported ones if none were given.
+    fn names(&self) -> Vec<&str> {
+        if self.managers.is_empty() {
+            manager::names().collect()
+        } else {
+            self.managers.iter().map(String::as_str).collect()
+        }
+    }
+}
+
+#[derive(Args)]
+struct Options {
+    /// Output format
+    #[arg(short, long, value_enum, default_value = "table")]
+    format: Format,
+}
+
 fn main() -> ExitCode {
-    match Cli::parse() {
-        Cli::List { selection } => run(&selection, |pm| pm.list()),
-        Cli::Search { query, selection } => run(&selection, |pm| pm.search(&query)),
-        Cli::Managers => managers(),
+    let cli = Cli::parse();
+    let selection = &cli.selection;
+    match cli.action {
+        Action::List { options } => run(selection, &options, |pm| pm.list()),
+        Action::Search { query, options } => run(selection, &options, |pm| pm.search(&query)),
+        Action::Managers => managers(selection),
     }
 }
 
 /// Runs `op` on every selected and detected package manager and prints the results.
 fn run(
     selection: &Selection,
+    options: &Options,
     op: impl Fn(&dyn PackageManager) -> io::Result<Vec<Package>>,
 ) -> ExitCode {
-    let names: Vec<&str> = if selection.managers.is_empty() {
-        manager::names().collect()
-    } else {
-        selection.managers.iter().map(String::as_str).collect()
-    };
-    let managers = manager::detect(&names);
+    let managers = manager::detect(&selection.names());
     let mut status = ExitCode::SUCCESS;
 
     // Explicitly requested managers that are not available.
@@ -93,11 +120,21 @@ fn run(
             }
         }
     }
-    finish(output::packages(&results), status)
+    finish(output::packages(&results, options.format), status)
 }
 
-fn managers() -> ExitCode {
-    finish(output::managers(&manager::availability()), ExitCode::SUCCESS)
+/// Prints the availability of the selected package managers.
+///
+/// Fails if any explicitly selected package manager is not available.
+fn managers(selection: &Selection) -> ExitCode {
+    let availability = manager::availability(&selection.names());
+    let missing = availability.iter().any(|(_, path)| path.is_none());
+    let status = if !selection.managers.is_empty() && missing {
+        ExitCode::FAILURE
+    } else {
+        ExitCode::SUCCESS
+    };
+    finish(output::managers(&availability), status)
 }
 
 /// Turns the result of printing into the exit code, reporting write errors.
