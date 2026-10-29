@@ -69,9 +69,18 @@ const MANAGERS: &[Entry] = &[
     },
 ];
 
-/// Returns all package managers that are available on this system.
-pub fn detect() -> Vec<Box<dyn PackageManager>> {
-    MANAGERS.iter().filter_map(|m| (m.detect)()).collect()
+/// Names of all supported package managers.
+pub fn names() -> impl Iterator<Item = &'static str> {
+    MANAGERS.iter().map(|m| m.name)
+}
+
+/// Returns the package managers named in `names` that are available on this system.
+pub fn detect(names: &[&str]) -> Vec<Box<dyn PackageManager>> {
+    MANAGERS
+        .iter()
+        .filter(|m| names.contains(&m.name))
+        .filter_map(|m| (m.detect)())
+        .collect()
 }
 
 /// Returns every supported package manager's name and, if it is available on this system,
