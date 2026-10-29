@@ -1,9 +1,9 @@
-// mod cargo;
-// mod dnf;
-// mod flatpak;
-// mod opam;
-// mod pipx;
-// mod snap;
+mod cargo;
+mod dnf;
+mod flatpak;
+mod opam;
+mod pipx;
+mod snap;
 
 use std::io;
 use std::path::{Path, PathBuf};
@@ -43,30 +43,30 @@ struct Entry {
 
 /// All supported package managers.
 const MANAGERS: &[Entry] = &[
-    // Entry {
-    //     name: dnf::Dnf::NAME,
-    //     detect: || boxed(dnf::Dnf::detect()),
-    // },
-    // Entry {
-    //     name: cargo::Cargo::NAME,
-    //     detect: || boxed(cargo::Cargo::detect()),
-    // },
-    // Entry {
-    //     name: pipx::Pipx::NAME,
-    //     detect: || boxed(pipx::Pipx::detect()),
-    // },
-    // Entry {
-    //     name: opam::Opam::NAME,
-    //     detect: || boxed(opam::Opam::detect()),
-    // },
-    // Entry {
-    //     name: flatpak::Flatpak::NAME,
-    //     detect: || boxed(flatpak::Flatpak::detect()),
-    // },
-    // Entry {
-    //     name: snap::Snap::NAME,
-    //     detect: || boxed(snap::Snap::detect()),
-    // },
+    Entry {
+        name: dnf::Dnf::NAME,
+        detect: || boxed(dnf::Dnf::detect()),
+    },
+    Entry {
+        name: cargo::Cargo::NAME,
+        detect: || boxed(cargo::Cargo::detect()),
+    },
+    Entry {
+        name: pipx::Pipx::NAME,
+        detect: || boxed(pipx::Pipx::detect()),
+    },
+    Entry {
+        name: opam::Opam::NAME,
+        detect: || boxed(opam::Opam::detect()),
+    },
+    Entry {
+        name: flatpak::Flatpak::NAME,
+        detect: || boxed(flatpak::Flatpak::detect()),
+    },
+    Entry {
+        name: snap::Snap::NAME,
+        detect: || boxed(snap::Snap::detect()),
+    },
 ];
 
 /// Returns all package managers that are available on this system.

@@ -1,5 +1,5 @@
 #[cfg(not(unix))]
-compile_error!("pkg only supports Unix-like systems");
+compile_error!("pkgs only supports Unix-like systems");
 
 mod executable;
 mod manager;
@@ -49,7 +49,7 @@ fn run(op: impl Fn(&dyn PackageManager) -> io::Result<Vec<Package>>) -> ExitCode
         match op(pm.as_ref()) {
             Ok(packages) => match print_packages(pm.name(), &packages) {
                 Ok(()) => {}
-                // Reader went away (e.g. `pkg list | head`), nothing more to print.
+                // Reader went away (e.g. `pkgs list | head`), nothing more to print.
                 Err(err) if err.kind() == io::ErrorKind::BrokenPipe => return status,
                 Err(err) => {
                     eprintln!("{err}");
