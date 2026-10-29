@@ -50,8 +50,22 @@ impl Executable {
         I: IntoIterator<Item = S>,
         S: AsRef<OsStr>,
     {
+        self.output_accepting(args, &[])
+    }
+
+    /// Like [`output`](Self::output), but also treats the exit `codes` as success, for
+    /// commands that use a non-zero exit code for e.g. "nothing found".
+    pub fn output_accepting<I, S>(&self, args: I, codes: &[i32]) -> io::Result<String>
+    where
+        I: IntoIterator<Item = S>,
+        S: AsRef<OsStr>,
+    {
         let output = self.run(args)?;
-        if !output.status.success() {
+        let accepted = output
+            .status
+            .code()
+            .is_some_and(|code| codes.contains(&code));
+        if !output.status.success() && !accepted {
             let stderr = String::from_utf8_lossy(&output.stderr);
             return Err(io::Error::other(format!(
                 "{} failed ({}): {}",
@@ -99,5 +113,13 @@ mod tests {
         let sh = Executable::find("sh").unwrap();
         let err = sh.output(["-c", "echo boom >&2; exit 1"]).unwrap_err();
         assert!(err.to_string().contains("boom"));
+    }
+
+    #[test]
+    fn output_accepts_given_exit_codes() {
+        let sh = Executable::find("sh").unwrap();
+        let args = ["-c", "echo partial; exit 104"];
+        assert_eq!(sh.output_accepting(args, &[104]).unwrap(), "partial\n");
+        assert!(sh.output_accepting(args, &[1]).is_err());
     }
 }

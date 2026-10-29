@@ -1,9 +1,13 @@
+mod apk;
 mod cargo;
 mod dnf;
 mod flatpak;
+mod npm;
 mod opam;
 mod pipx;
 mod snap;
+mod uv;
+mod zypper;
 
 use std::io;
 use std::path::{Path, PathBuf};
@@ -49,6 +53,14 @@ const MANAGERS: &[Entry] = &[
         detect: || boxed(dnf::Dnf::detect()),
     },
     Entry {
+        name: zypper::Zypper::NAME,
+        detect: || boxed(zypper::Zypper::detect()),
+    },
+    Entry {
+        name: apk::Apk::NAME,
+        detect: || boxed(apk::Apk::detect()),
+    },
+    Entry {
         name: cargo::Cargo::NAME,
         detect: || boxed(cargo::Cargo::detect()),
     },
@@ -57,8 +69,16 @@ const MANAGERS: &[Entry] = &[
         detect: || boxed(pipx::Pipx::detect()),
     },
     Entry {
+        name: uv::Uv::NAME,
+        detect: || boxed(uv::Uv::detect()),
+    },
+    Entry {
         name: opam::Opam::NAME,
         detect: || boxed(opam::Opam::detect()),
+    },
+    Entry {
+        name: npm::Npm::NAME,
+        detect: || boxed(npm::Npm::detect()),
     },
     Entry {
         name: flatpak::Flatpak::NAME,
