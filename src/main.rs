@@ -3,8 +3,9 @@ compile_error!("pkgs only supports Unix-like systems");
 
 mod executable;
 mod manager;
+mod output;
 
-use std::io::{self, BufWriter, Write};
+use std::io;
 use std::process::ExitCode;
 
 use clap::builder::PossibleValuesParser;
@@ -80,17 +81,10 @@ fn run(
         return ExitCode::FAILURE;
     }
 
+    let mut results = Vec::new();
     for pm in &managers {
         match op(pm.as_ref()) {
-            Ok(packages) => match print_packages(pm.name(), &packages) {
-                Ok(()) => {}
-                // Reader went away (e.g. `pkgs list | head`), nothing more to print.
-                Err(err) if err.kind() == io::ErrorKind::BrokenPipe => return status,
-                Err(err) => {
-                    eprintln!("Failed to write output: {err}");
-                    return ExitCode::FAILURE;
-                }
-            },
+            Ok(packages) => results.push((pm.name(), packages)),
             // Operation not offered by this package manager, skip it.
             Err(err) if err.kind() == io::ErrorKind::Unsupported => {}
             Err(err) => {
@@ -99,27 +93,22 @@ fn run(
             }
         }
     }
-    status
+    finish(output::packages(&results), status)
 }
 
 fn managers() -> ExitCode {
-    for (name, path) in manager::availability() {
-        match path {
-            Some(path) => println!("● {name:<8} {}", path.display()),
-            None => println!("○ {name}"),
-        }
-    }
-    ExitCode::SUCCESS
+    finish(output::managers(&manager::availability()), ExitCode::SUCCESS)
 }
 
-fn print_packages(manager: &str, packages: &[Package]) -> io::Result<()> {
-    let mut out = BufWriter::new(io::stdout().lock());
-    writeln!(out, "[{manager}]")?;
-    for pkg in packages {
-        match &pkg.version {
-            Some(version) => writeln!(out, "{} {version}", pkg.name)?,
-            None => writeln!(out, "{}", pkg.name)?,
+/// Turns the result of printing into the exit code, reporting write errors.
+fn finish(printed: io::Result<()>, status: ExitCode) -> ExitCode {
+    match printed {
+        Ok(()) => status,
+        // Reader went away (e.g. `pkgs list | head`), nothing more to print.
+        Err(err) if err.kind() == io::ErrorKind::BrokenPipe => status,
+        Err(err) => {
+            eprintln!("Failed to write output: {err}");
+            ExitCode::FAILURE
         }
     }
-    out.flush()
 }
