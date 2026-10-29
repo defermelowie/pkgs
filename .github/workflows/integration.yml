@@ -1,0 +1,78 @@
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - run: cargo build --locked
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pkgs
+          path: target/debug/pkgs
+
+  # Cross-distribution managers, directly on the runner, which already has most of them.
+  tool:
+    needs: build
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        tool: [cargo, pipx, uv, npm, opam, flatpak, snap]
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: pkgs
+          path: bin
+
+      # Artifacts do not keep file permissions.
+      - run: chmod +x bin/pkgs
+
+      - run: PATH="$PWD/bin:$PATH" scripts/${{ matrix.tool }}.sh
+
+  # Distribution-specific managers, in a container of their distribution.
+  distro:
+    needs: build
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - distro: fedora
+            image: fedora:latest
+          - distro: opensuse
+            image: registry.opensuse.org/opensuse/tumbleweed:latest
+          - distro: alpine
+            image: alpine:latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: pkgs
+          path: bin
+
+      # Artifacts do not keep file permissions.
+      - run: chmod +x bin/pkgs
+
+      - name: Run scripts/${{ matrix.distro }}.sh
+        run: >
+          podman run --rm
+          -v ./bin/pkgs:/usr/local/bin/pkgs:ro
+          -v ./scripts:/scripts:ro
+          ${{ matrix.image }} /scripts/${{ matrix.distro }}.sh
