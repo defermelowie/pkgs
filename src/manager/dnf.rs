@@ -34,7 +34,7 @@ impl PackageManager for Dnf {
             "--installed",
             "--quiet",
             "--queryformat",
-            "%{name}\t%{version}-%{release}\n",
+            "%{reason}\t%{name}\t%{version}-%{release}\n",
         ])?;
         Ok(parse_list(&stdout))
     }
@@ -45,14 +45,21 @@ impl PackageManager for Dnf {
     }
 }
 
-/// Parses `name<TAB>version` lines.
+/// Parses `reason<TAB>name<TAB>version` lines, keeping only packages the user installed
+/// explicitly. This excludes dependencies, but also packages pulled in through groups
+/// (e.g. by the OS installer) or installed outside of dnf.
 fn parse_list(stdout: &str) -> Vec<Package> {
     stdout
         .lines()
-        .filter_map(|line| line.split_once('\t'))
-        .map(|(name, version)| Package {
-            name: name.to_owned(),
-            version: Some(version.to_owned()),
+        .filter_map(|line| {
+            let mut fields = line.split('\t');
+            let reason = fields.next()?;
+            let name = fields.next()?;
+            let version = fields.next()?;
+            reason.eq_ignore_ascii_case("user").then(|| Package {
+                name: name.to_owned(),
+                version: Some(version.to_owned()),
+            })
         })
         .collect()
 }
@@ -84,9 +91,15 @@ mod tests {
 
     #[test]
     fn parses_list() {
-        let packages = parse_list("7zip\t26.04-1.fc43\nacl\t2.4.0-1.fc43\n");
-        assert_eq!(names(&packages), ["7zip", "acl"]);
-        assert_eq!(packages[1].version.as_deref(), Some("2.4.0-1.fc43"));
+        let stdout = "User\tbat\t0.25.0-3.fc43\n\
+                      Dependency\tacl\t2.4.0-1.fc43\n\
+                      Group\tbash\t5.3.0-2.fc43\n\
+                      External User\talsa-lib\t1.2.15-1.fc43\n\
+                      Weak Dependency\tgvfs\t1.58.0-1.fc43\n\
+                      user\thelix\t25.07.1-2.fc43\n";
+        let packages = parse_list(stdout);
+        assert_eq!(names(&packages), ["bat", "helix"]);
+        assert_eq!(packages[0].version.as_deref(), Some("0.25.0-3.fc43"));
     }
 
     #[test]
