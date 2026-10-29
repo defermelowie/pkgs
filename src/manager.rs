@@ -77,21 +77,20 @@ pub fn names() -> impl Iterator<Item = &'static str> {
 
 /// Returns the package managers named in `names` that are available on this system.
 pub fn detect(names: &[&str]) -> Vec<Box<dyn PackageManager>> {
-    MANAGERS
-        .iter()
-        .filter(|m| names.contains(&m.name))
-        .filter_map(|m| (m.detect)())
-        .collect()
+    selected(names).filter_map(|m| (m.detect)()).collect()
 }
 
 /// Returns the name of each package manager in `names` and, if it is available on this
 /// system, the path of its executable.
 pub fn availability(names: &[&str]) -> Vec<(&'static str, Option<PathBuf>)> {
-    MANAGERS
-        .iter()
-        .filter(|m| names.contains(&m.name))
+    selected(names)
         .map(|m| (m.name, (m.detect)().map(|pm| pm.path().to_path_buf())))
         .collect()
+}
+
+/// The registry entries for the package managers named in `names`, in registry order.
+fn selected<'a>(names: &'a [&str]) -> impl Iterator<Item = &'static Entry> + 'a {
+    MANAGERS.iter().filter(|m| names.contains(&m.name))
 }
 
 fn boxed<M: PackageManager + 'static>(manager: Option<M>) -> Option<Box<dyn PackageManager>> {

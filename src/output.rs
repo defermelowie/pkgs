@@ -68,6 +68,15 @@ enum Versions<'a> {
     Many(Vec<&'a str>),
 }
 
+impl<'a> Versions<'a> {
+    fn push(&mut self, version: &'a str) {
+        match self {
+            Versions::One(first) => *self = Versions::Many(vec![*first, version]),
+            Versions::Many(versions) => versions.push(version),
+        }
+    }
+}
+
 /// Groups `results` into a [`Document`]. A missing version becomes `""`.
 fn document<'a>(results: &'a [(&'a str, Vec<Package>)]) -> Document<'a> {
     let mut document = Document::new();
@@ -75,16 +84,10 @@ fn document<'a>(results: &'a [(&'a str, Vec<Package>)]) -> Document<'a> {
         let table = document.entry(*manager).or_default();
         for pkg in packages {
             let version = pkg.version.as_deref().unwrap_or("");
-            match table.get_mut(pkg.name.as_str()) {
-                None => {
-                    table.insert(&pkg.name, Versions::One(version));
-                }
-                Some(Versions::One(first)) => {
-                    let first = *first;
-                    table.insert(&pkg.name, Versions::Many(vec![first, version]));
-                }
-                Some(Versions::Many(versions)) => versions.push(version),
-            }
+            table
+                .entry(&pkg.name)
+                .and_modify(|versions| versions.push(version))
+                .or_insert(Versions::One(version));
         }
     }
     document

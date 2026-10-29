@@ -110,19 +110,8 @@ fn run(
         return ExitCode::FAILURE;
     }
 
-    let outcomes: Vec<_> = thread::scope(|scope| {
-        let handles: Vec<_> = managers
-            .iter()
-            .map(|pm| scope.spawn(|| op(pm.as_ref())))
-            .collect();
-        handles
-            .into_iter()
-            .map(|handle| handle.join().unwrap_or_else(|err| panic::resume_unwind(err)))
-            .collect()
-    });
-
     let mut results = Vec::new();
-    for (pm, outcome) in managers.iter().zip(outcomes) {
+    for (pm, outcome) in managers.iter().zip(in_parallel(&managers, &op)) {
         match outcome {
             Ok(packages) => results.push((pm.name(), packages)),
             // Operation not offered by this package manager, skip it.
@@ -134,6 +123,27 @@ fn run(
         }
     }
     finish(output::packages(&results, options.format), status)
+}
+
+/// Runs `op` on every manager on its own thread, returning the outcomes in the same order.
+fn in_parallel<T: Send>(
+    managers: &[Box<dyn PackageManager>],
+    op: &(impl Fn(&dyn PackageManager) -> T + Sync),
+) -> Vec<T> {
+    thread::scope(|scope| {
+        let handles: Vec<_> = managers
+            .iter()
+            .map(|pm| scope.spawn(|| op(pm.as_ref())))
+            .collect();
+        handles
+            .into_iter()
+            .map(|handle| {
+                handle
+                    .join()
+                    .unwrap_or_else(|err| panic::resume_unwind(err))
+            })
+            .collect()
+    })
 }
 
 /// Prints the availability of the selected package managers.

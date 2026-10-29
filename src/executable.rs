@@ -34,7 +34,7 @@ impl Executable {
     }
 
     /// Runs the command with `args` and captures its output.
-    pub fn run<I, S>(&self, args: I) -> io::Result<Output>
+    fn run<I, S>(&self, args: I) -> io::Result<Output>
     where
         I: IntoIterator<Item = S>,
         S: AsRef<OsStr>,

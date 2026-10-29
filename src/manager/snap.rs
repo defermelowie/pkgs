@@ -28,7 +28,9 @@ impl PackageManager for Snap {
     }
 
     fn list(&self) -> io::Result<Vec<Package>> {
-        let stdout = self.exe.output(["list", "--color=never", "--unicode=never"])?;
+        let stdout = self
+            .exe
+            .output(["list", "--color=never", "--unicode=never"])?;
         Ok(parse_list(&stdout))
     }
 
