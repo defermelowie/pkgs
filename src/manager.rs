@@ -1,0 +1,88 @@
+// mod cargo;
+// mod dnf;
+// mod flatpak;
+// mod opam;
+// mod pipx;
+// mod snap;
+
+use std::io;
+use std::path::{Path, PathBuf};
+
+/// A package as reported by a package manager.
+#[derive(Debug, Clone)]
+pub struct Package {
+    pub name: String,
+    /// Not every package manager reports a version (e.g. in search results).
+    pub version: Option<String>,
+}
+
+/// Common interface for package managers (dnf, flatpak, cargo, ...).
+///
+/// To add a new package manager, implement this trait and register it in [`MANAGERS`].
+pub trait PackageManager {
+    /// Display name of the package manager.
+    fn name(&self) -> &str;
+
+    /// Path of the executable backing this package manager.
+    fn path(&self) -> &Path;
+
+    /// Lists installed packages.
+    fn list(&self) -> io::Result<Vec<Package>>;
+
+    /// Searches available packages matching `query`.
+    ///
+    /// Returns an [`io::ErrorKind::Unsupported`] error if the package manager cannot search.
+    fn search(&self, query: &str) -> io::Result<Vec<Package>>;
+}
+
+/// A supported package manager and how to detect it.
+struct Entry {
+    name: &'static str,
+    detect: fn() -> Option<Box<dyn PackageManager>>,
+}
+
+/// All supported package managers.
+const MANAGERS: &[Entry] = &[
+    // Entry {
+    //     name: dnf::Dnf::NAME,
+    //     detect: || boxed(dnf::Dnf::detect()),
+    // },
+    // Entry {
+    //     name: cargo::Cargo::NAME,
+    //     detect: || boxed(cargo::Cargo::detect()),
+    // },
+    // Entry {
+    //     name: pipx::Pipx::NAME,
+    //     detect: || boxed(pipx::Pipx::detect()),
+    // },
+    // Entry {
+    //     name: opam::Opam::NAME,
+    //     detect: || boxed(opam::Opam::detect()),
+    // },
+    // Entry {
+    //     name: flatpak::Flatpak::NAME,
+    //     detect: || boxed(flatpak::Flatpak::detect()),
+    // },
+    // Entry {
+    //     name: snap::Snap::NAME,
+    //     detect: || boxed(snap::Snap::detect()),
+    // },
+];
+
+/// Returns all package managers that are available on this system.
+pub fn detect() -> Vec<Box<dyn PackageManager>> {
+    MANAGERS.iter().filter_map(|m| (m.detect)()).collect()
+}
+
+/// Returns every supported package manager's name and, if it is available on this system,
+/// the path of its executable.
+pub fn availability() -> Vec<(&'static str, Option<PathBuf>)> {
+    MANAGERS
+        .iter()
+        .map(|m| (m.name, (m.detect)().map(|pm| pm.path().to_path_buf())))
+        .collect()
+}
+
+fn boxed<M: PackageManager + 'static>(manager: Option<M>) -> Option<Box<dyn PackageManager>> {
+    manager.map(|m| Box::new(m) as _)
+}
