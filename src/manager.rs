@@ -19,7 +19,8 @@ pub struct Package {
 /// Common interface for package managers (dnf, flatpak, cargo, ...).
 ///
 /// To add a new package manager, implement this trait and register it in [`MANAGERS`].
-pub trait PackageManager {
+/// Package managers are queried from multiple threads, hence the `Sync` bound.
+pub trait PackageManager: Sync {
     /// Display name of the package manager.
     fn name(&self) -> &str;
 

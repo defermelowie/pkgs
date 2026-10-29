@@ -6,7 +6,9 @@ mod manager;
 mod output;
 
 use std::io;
+use std::panic;
 use std::process::ExitCode;
+use std::thread;
 
 use clap::builder::PossibleValuesParser;
 use clap::{Args, Parser, Subcommand};
@@ -87,11 +89,11 @@ fn main() -> ExitCode {
     }
 }
 
-/// Runs `op` on every selected and detected package manager and prints the results.
+/// Runs `op` on every selected and detected package manager in parallel and prints the results.
 fn run(
     selection: &Selection,
     options: &Options,
-    op: impl Fn(&dyn PackageManager) -> io::Result<Vec<Package>>,
+    op: impl Fn(&dyn PackageManager) -> io::Result<Vec<Package>> + Sync,
 ) -> ExitCode {
     let managers = manager::detect(&selection.names());
     let mut status = ExitCode::SUCCESS;
@@ -108,9 +110,20 @@ fn run(
         return ExitCode::FAILURE;
     }
 
+    let outcomes: Vec<_> = thread::scope(|scope| {
+        let handles: Vec<_> = managers
+            .iter()
+            .map(|pm| scope.spawn(|| op(pm.as_ref())))
+            .collect();
+        handles
+            .into_iter()
+            .map(|handle| handle.join().unwrap_or_else(|err| panic::resume_unwind(err)))
+            .collect()
+    });
+
     let mut results = Vec::new();
-    for pm in &managers {
-        match op(pm.as_ref()) {
+    for (pm, outcome) in managers.iter().zip(outcomes) {
+        match outcome {
             Ok(packages) => results.push((pm.name(), packages)),
             // Operation not offered by this package manager, skip it.
             Err(err) if err.kind() == io::ErrorKind::Unsupported => {}
