@@ -1,3 +1,4 @@
+mod alr;
 mod apk;
 mod cargo;
 mod dnf;
@@ -75,6 +76,10 @@ const MANAGERS: &[Entry] = &[
     Entry {
         name: opam::Opam::NAME,
         detect: || boxed(opam::Opam::detect()),
+    },
+    Entry {
+        name: alr::Alr::NAME,
+        detect: || boxed(alr::Alr::detect()),
     },
     Entry {
         name: npm::Npm::NAME,
