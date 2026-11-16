@@ -31,7 +31,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        tool: [cargo, pipx, uv, npm, opam, flatpak, snap]
+        tool: [cargo, pipx, uv, npm, opam, alr, flatpak, snap]
     steps:
       - uses: actions/checkout@v5
 

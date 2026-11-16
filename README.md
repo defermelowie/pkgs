@@ -82,6 +82,7 @@ their output. It does not install or remove anything.
 | pipx | installed applications | no |
 | uv | tools installed with `uv tool install` | no |
 | opam | root packages of the current switch, not dependencies | yes |
+| alr | crates installed with `alr install` in the default prefix (`~/.alire`), not dependencies | yes |
 | npm | global packages, without the bundled `npm` and `corepack` | yes |
 | flatpak | installed applications, not runtimes | yes |
 | snap | installed snaps, not bases, `core` or `snapd` | yes |
