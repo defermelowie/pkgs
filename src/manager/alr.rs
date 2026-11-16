@@ -46,6 +46,21 @@ impl PackageManager for Alr {
 struct SearchResult {
     name: String,
     version: Option<String>,
+    /// Comma-separated properties that matched, e.g. `"Description, Name, Tag"`.
+    #[serde(default)]
+    matches: String,
+}
+
+/// Properties a search result must match on to be reported. `alr search` also matches
+/// descriptions, tags, websites, ..., which returns many unrelated crates.
+const RELEVANT_MATCHES: &[&str] = &["Name", "Executable"];
+
+impl SearchResult {
+    fn is_relevant(&self) -> bool {
+        self.matches
+            .split(',')
+            .any(|property| RELEVANT_MATCHES.contains(&property.trim()))
+    }
 }
 
 /// Parses `alr install --info`: a header followed by indented `name=version` lines, or a
@@ -64,7 +79,8 @@ fn parse_list(stdout: &str) -> Vec<Package> {
         .collect()
 }
 
-/// Parses `alr --format=JSON search`, which prints nothing at all when nothing matches.
+/// Parses `alr --format=JSON search`, which prints nothing at all when nothing matches,
+/// keeping only results that match on name or executable.
 fn parse_search(stdout: &str) -> io::Result<Vec<Package>> {
     if stdout.trim().is_empty() {
         return Ok(Vec::new());
@@ -72,6 +88,7 @@ fn parse_search(stdout: &str) -> io::Result<Vec<Package>> {
     let results: Vec<SearchResult> = serde_json::from_str(stdout)?;
     Ok(results
         .into_iter()
+        .filter(SearchResult::is_relevant)
         .map(|result| Package {
             name: result.name,
             version: result.version.filter(|v| !v.is_empty()),
@@ -110,7 +127,23 @@ mod tests {
     "version": "0.5.0",
     "description": "TOML parser for Ada",
     "notes": "",
+    "matches": "Description, GPR Scenario, Long_Description, Name, Project_File"
+  },
+  {
+    "name": "bare_runtime",
+    "status": "",
+    "version": "15.0.0",
+    "description": "Bare runtime",
+    "notes": "",
     "matches": "Long_Description"
+  },
+  {
+    "name": "learnadainy",
+    "status": "",
+    "version": "0.2.0",
+    "description": "Learn Ada in Y Minutes",
+    "notes": "",
+    "matches": "Executable"
   },
   {
     "name": "hello",
@@ -122,10 +155,11 @@ mod tests {
   }
 ]"#;
         let packages = parse_search(stdout).unwrap();
-        assert_eq!(packages.len(), 2);
+        assert_eq!(packages.len(), 3);
         assert_eq!(packages[0].name, "ada_toml");
         assert_eq!(packages[0].version.as_deref(), Some("0.5.0"));
-        assert_eq!(packages[1].name, "hello");
+        assert_eq!(packages[1].name, "learnadainy");
+        assert_eq!(packages[2].name, "hello");
     }
 
     #[test]
