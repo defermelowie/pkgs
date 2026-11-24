@@ -11,7 +11,7 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - uses: dtolnay/rust-toolchain@stable
 
@@ -19,7 +19,7 @@ jobs:
 
       - run: cargo build --locked
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: pkgs
           path: target/debug/pkgs
@@ -33,9 +33,9 @@ jobs:
       matrix:
         tool: [cargo, pipx, uv, npm, opam, alr, flatpak, snap]
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: pkgs
           path: bin
@@ -60,9 +60,9 @@ jobs:
           - distro: alpine
             image: alpine:latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: pkgs
           path: bin
