@@ -2,6 +2,9 @@
 name = "pkgs"
 version = "0.1.0"
 edition = "2024"
+description = "List and search packages across package managers"
+license = "MIT"
+repository = "https://github.com/defermelowie/pkgs"
 
 [dependencies]
 clap = { version = "4.6.7", features = ["derive"] }
