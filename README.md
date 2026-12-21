@@ -4,7 +4,14 @@ Package info in one place: list and search packages across all package managers 
 
 ## Usage
 
-Install with cargo:
+Install on Fedora from [COPR](https://copr.fedorainfracloud.org/coprs/lowide/pkgs/):
+
+```sh
+sudo dnf copr enable lowide/pkgs
+sudo dnf install pkgs
+```
+
+Or install with cargo:
 
 ```sh
 cargo install --git https://github.com/defermelowie/pkgs
@@ -165,3 +172,12 @@ in `scripts/assert.sh` (`detected`, `listed`, `unlisted`, `found`, `nothing`):
 
 Before opening a pull request, run `cargo fmt`, `cargo clippy --all-targets` and `cargo test`.
 
+
+## Releasing
+
+Every `v*` tag is built into the [COPR](https://copr.fedorainfracloud.org/coprs/lowide/pkgs/) repository, from
+`pkgs.spec` and `.copr/Makefile`, which vendors all crates so the RPM builds offline.
+
+1. Bump `version` in `Cargo.toml` and `Version` in `pkgs.spec` (the build fails if they differ), and add a `%changelog`
+   entry.
+2. Commit, then tag and push: `git tag v0.2.0 && git push origin v0.2.0`.
