@@ -8,7 +8,7 @@ repository = "https://github.com/defermelowie/pkgs"
 
 [dependencies]
 clap = { version = "4.6.7", features = ["derive"] }
-quick-xml = { version = "0.42.0", features = ["serialize"] }
+quick-xml = { version = "0.43.0", features = ["serialize"] }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 toml = "1.1.8"
